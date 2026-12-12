@@ -8,6 +8,8 @@ import (
 	"golang.org/x/tools/go/ast/edge"
 	"golang.org/x/tools/go/ast/inspector"
 	"golang.org/x/tools/go/types/typeutil"
+
+	"github.com/ianflanagan1/go-facts-proven-failures/provenfailures"
 )
 
 // checkHelper reports a function declaration whose body only returns a
@@ -52,7 +54,7 @@ func (c checker) checkLiteral(cur inspector.Cursor, lit *ast.CompositeLit) {
 	if !ok || c.Helpers[lit] || c.inParseOf(cur, tn) {
 		return
 	}
-	if len(lit.Elts) == 0 && c.Failures.isAllowedReturn(cur) {
+	if len(lit.Elts) == 0 && c.Failures.ReturnedBesideFailure(cur) {
 		return
 	}
 	c.Pass.Reportf(lit.Pos(), "literal of value type %s outside its parse function: %s%s",
@@ -73,7 +75,7 @@ func (c checker) checkConversion(cur inspector.Cursor, call *ast.CallExpr) {
 	}
 	v := c.Pass.TypesInfo.Types[call].Value
 	zero := v != nil && isZero(v)
-	if v != nil && (c.inOwnConstDecl(cur, tn) || (zero && c.Failures.isAllowedReturn(cur))) {
+	if v != nil && (c.inOwnConstDecl(cur, tn) || (zero && c.Failures.ReturnedBesideFailure(cur))) {
 		return
 	}
 	c.Pass.Reportf(call.Pos(), "conversion to value type %s outside its parse function: %s%s",
@@ -99,7 +101,7 @@ func (c checker) checkConstant(cur inspector.Cursor, e ast.Expr) {
 		return
 	}
 	zero := isZero(tv.Value)
-	if zero && c.Failures.isAllowedReturn(cur) {
+	if zero && c.Failures.ReturnedBesideFailure(cur) {
 		return
 	}
 	name := typeName(tv.Type)
@@ -144,15 +146,21 @@ func (c checker) checkArithmetic(cur inspector.Cursor, e ast.Expr) {
 	if !ok || (tv.Value != nil && c.untypedConstant(e)) {
 		return
 	}
-	if p, ok := parentExpr(cur); ok && isArithmetic(p) {
-		if _, ok := c.valueType(c.Pass.TypesInfo.TypeOf(p)); ok {
-			return
-		}
-	}
-	if c.inParseOf(cur, tn) || (tv.Value != nil && c.inOwnConstDecl(cur, tn)) {
+	if c.inValueArithmetic(cur) || c.inParseOf(cur, tn) || (tv.Value != nil && c.inOwnConstDecl(cur, tn)) {
 		return
 	}
 	c.reportArithmetic(e.Pos(), tn)
+}
+
+// inValueArithmetic reports whether the expression at cur is an operand of
+// arithmetic whose result is a value type, which is reported in its place.
+func (c checker) inValueArithmetic(cur inspector.Cursor) bool {
+	p, ok := parentExpr(cur)
+	if !ok || !isArithmetic(p) {
+		return false
+	}
+	_, ok = c.valueType(c.Pass.TypesInfo.TypeOf(p))
+	return ok
 }
 
 // checkAssign reports an operator assignment, such as p += 1, to an
@@ -198,25 +206,41 @@ func (c checker) checkInstance(cur inspector.Cursor, id *ast.Ident) {
 		return
 	}
 	tparams := typeParams(obj)
-	fromReflect := obj.Pkg() != nil && obj.Pkg().Path() == "reflect"
 	for i := range inst.TypeArgs.Len() {
 		targ := inst.TypeArgs.At(i)
 		if !c.Roles.HoldsValue(targ) || c.inParseOfHeld(cur, targ) {
 			continue
 		}
-		if fromReflect {
-			c.Pass.Reportf(id.Pos(),
-				"%s is given type argument %s, which holds a value reflect can make without its parse function: read the value's fields instead of reflecting on it",
-				c.objectName(obj), typeName(targ))
-		}
-		// Only a type parameter that is the value type itself lets generic
-		// code make one: Go converts nothing to []Port but another []Port.
-		if c.Roles.IsValueType(targ) && tparams != nil && i < tparams.Len() && hasTypeTerm(tparams.At(i).Constraint()) {
-			c.Pass.Reportf(id.Pos(),
-				"type argument %s is a value type, and the constraint of %s's type parameter %s has a type term, so generic code can convert to it or compute with it: use a function whose constraint has only methods, or write the code for the type",
-				typeName(targ), c.objectName(obj), tparams.At(i).Obj().Name())
+		c.checkReflected(id, obj, targ)
+		if tparams != nil && i < tparams.Len() {
+			c.checkConvertible(id, obj, tparams.At(i), targ)
 		}
 	}
+}
+
+// checkReflected reports targ, which holds a value and which the
+// instantiation of obj named by id is given, when obj is reflect's.
+func (c checker) checkReflected(id *ast.Ident, obj types.Object, targ types.Type) {
+	if obj.Pkg() == nil || obj.Pkg().Path() != "reflect" {
+		return
+	}
+	c.Pass.Reportf(id.Pos(),
+		"%s is given type argument %s, which holds a value reflect can make without its parse function: read the value's fields instead of reflecting on it",
+		c.objectName(obj), typeName(targ))
+}
+
+// checkConvertible reports targ, which the instantiation of obj named by id
+// gives the type parameter tparam, when it is a value type and tparam's
+// constraint has a type term. Only a type parameter that is the value type
+// itself lets generic code make one: Go converts nothing to []Port but
+// another []Port.
+func (c checker) checkConvertible(id *ast.Ident, obj types.Object, tparam *types.TypeParam, targ types.Type) {
+	if !c.Roles.IsValueType(targ) || !hasTypeTerm(tparam.Constraint()) {
+		return
+	}
+	c.Pass.Reportf(id.Pos(),
+		"type argument %s is a value type, and the constraint of %s's type parameter %s has a type term, so generic code can convert to it or compute with it: use a function whose constraint has only methods, or write the code for the type",
+		typeName(targ), c.objectName(obj), tparam.Obj().Name())
 }
 
 // typeParams returns the type parameters of obj, a generic function or
@@ -261,19 +285,9 @@ func (c checker) zeroHint(cur inspector.Cursor, zero bool) string {
 	if !zero {
 		return ""
 	}
-	operand := c.Failures.unprovedError(cur)
-	if operand == nil {
+	operand, ok := c.Failures.UnprovedError(cur)
+	if !ok {
 		return ""
 	}
-	return "; a zero value may be returned only beside an error known to be non-nil: " + proveHint(operand)
-}
-
-// proveHint says how to make the error operand a return gives beside a
-// zero value one known to be non-nil.
-func proveHint(operand ast.Expr) string {
-	const fresh = "or return a new error from errors.New or fmt.Errorf, so that a nil error never hands the caller a zero value as a success"
-	if id, ok := ast.Unparen(operand).(*ast.Ident); ok {
-		return "test " + id.Name + " != nil before this return, and return the zero value only where it holds, " + fresh
-	}
-	return "assign it to a variable and test that != nil before this return, " + fresh
+	return "; a zero value may be returned only beside an error known to be non-nil: " + provenfailures.ProveHint(operand)
 }

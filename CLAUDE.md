@@ -19,9 +19,15 @@ for it, because a `require` needs a published version: `go.work` supplies it.
 Once it has a tagged release, run
 `go get github.com/ianflanagan1/go-facts-struct-roles@<tag>`.
 
+It builds in the same way on the proven-failures library
+(`github.com/ianflanagan1/go-facts-proven-failures`, in
+`~/projects/go/facts/proven-failures`), which proves which returns say that
+their call failed. Change what is proved there, not here: its tests state the
+proof rules.
+
 The custom analyzers the preset runs (in `~/projects/go/custom-analyzers` and
 `~/projects/go/presets`) aren't published yet either. Until they are,
-`go.work` (not committed, a symlink to `../../shared.go.work`, the workspace the Go projects in `~/projects/go` share) lists their modules, struct-roles and this module, and
+`go.work` (not committed, a symlink to `../../shared.go.work`, the workspace the Go projects in `~/projects/go` share) lists their modules, struct-roles, proven-failures and this module, and
 the preset's `analyze` task runs each analyzer with `go run` on `./...`.
 
 Fixtures live under `novalueconstructionoutsideparsefunction/testdata/src`, one

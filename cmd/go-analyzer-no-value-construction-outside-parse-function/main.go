@@ -7,9 +7,10 @@ import (
 	"golang.org/x/tools/go/analysis/singlechecker"
 
 	"github.com/ianflanagan1/go-analyzer-no-value-construction-outside-parse-function/novalueconstructionoutsideparsefunction"
+	"github.com/ianflanagan1/go-facts-proven-failures/provenfailures"
 	"github.com/ianflanagan1/go-facts-struct-roles/structroles"
 )
 
 func main() {
-	singlechecker.Main(novalueconstructionoutsideparsefunction.NewAnalyzer(structroles.NewAnalyzer()))
+	singlechecker.Main(novalueconstructionoutsideparsefunction.NewAnalyzer(structroles.NewAnalyzer(), provenfailures.NewAnalyzer()))
 }

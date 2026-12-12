@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/ast/inspector"
 
+	"github.com/ianflanagan1/go-facts-proven-failures/provenfailures"
 	"github.com/ianflanagan1/go-facts-struct-roles/structroles"
 )
 
@@ -19,7 +20,7 @@ type checker struct {
 	// only fills and returns. The function is reported in its place.
 	Helpers map[*ast.CompositeLit]bool
 	// Failures tells whether a return's last operand says the call failed.
-	Failures failures
+	Failures provenfailures.Result
 }
 
 // valueType returns the declared name of t, the origin of a generic type,

@@ -11,19 +11,15 @@ import (
 	"golang.org/x/tools/go/ast/inspector"
 )
 
-// The functions here, down to isZero, are copied from no-zero-values'
-// context.go and forms.go, and failure.go from its failure.go, so that a
-// zero result beside a failure passes exactly as it does there. isCompared
-// also takes the ordering operators.
-
 // unparen returns the cursor of the outermost parenthesised expression
 // around the expression at cur, or cur when there is none.
 func unparen(cur inspector.Cursor) inspector.Cursor {
+	outermost := cur
 	for {
-		if _, ok := cur.Parent().Node().(*ast.ParenExpr); !ok {
-			return cur
+		if _, ok := outermost.Parent().Node().(*ast.ParenExpr); !ok {
+			return outermost
 		}
-		cur = cur.Parent()
+		outermost = outermost.Parent()
 	}
 }
 
@@ -49,8 +45,8 @@ func enclosingSignature(pass *analysis.Pass, cur inspector.Cursor) *types.Signat
 // comparison, ==, !=, <, <=, > or >=, or a value a switch case compares
 // with.
 func isCompared(cur inspector.Cursor) bool {
-	cur = unparen(cur)
-	switch p := cur.Parent().Node().(type) {
+	operand := unparen(cur)
+	switch p := operand.Parent().Node().(type) {
 	case *ast.BinaryExpr:
 		switch p.Op {
 		case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
@@ -59,7 +55,7 @@ func isCompared(cur inspector.Cursor) bool {
 			return false
 		}
 	case *ast.CaseClause:
-		return cur.ParentEdgeKind() == edge.CaseClause_List
+		return operand.ParentEdgeKind() == edge.CaseClause_List
 	}
 	return false
 }

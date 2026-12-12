@@ -18,6 +18,7 @@ func Compute(p, q model.Port, h model.Host, l model.Level, n uint) {
 	_ = p % q              // want `arithmetic on value type model.Port`
 	_ = model.DefaultPort + 1 // want `arithmetic on value type model.Port`
 	var r model.Port = 1 << n // want `arithmetic on value type model.Port`
+	_ = n << (p + 1)       // want `arithmetic on value type model.Port`
 	p++                    // want `arithmetic on value type model.Port`
 	p--                    // want `arithmetic on value type model.Port`
 	p += 2                 // want `arithmetic on value type model.Port`

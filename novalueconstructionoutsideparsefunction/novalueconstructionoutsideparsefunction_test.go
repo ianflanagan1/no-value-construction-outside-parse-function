@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/tools/go/analysis/analysistest"
 
+	"github.com/ianflanagan1/go-facts-proven-failures/provenfailures"
 	"github.com/ianflanagan1/go-facts-struct-roles/structroles"
 
 	"github.com/ianflanagan1/go-analyzer-no-value-construction-outside-parse-function/novalueconstructionoutsideparsefunction"
@@ -18,7 +19,7 @@ import (
 
 func run(t *testing.T, pkgs ...string) {
 	t.Helper()
-	analysistest.Run(t, analysistest.TestData(), novalueconstructionoutsideparsefunction.NewAnalyzer(structroles.NewAnalyzer()), pkgs...)
+	analysistest.Run(t, analysistest.TestData(), novalueconstructionoutsideparsefunction.NewAnalyzer(structroles.NewAnalyzer(), provenfailures.NewAnalyzer()), pkgs...)
 }
 
 func TestALiteralOfAValueTypeOutsideItsParseFunctionIsReported(t *testing.T) {

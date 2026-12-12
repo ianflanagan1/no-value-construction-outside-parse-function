@@ -38,7 +38,8 @@
 //
 // An empty literal, or a zero constant, returned as a result other than the
 // last beside an error proved non-nil or a literal false passes, exactly as
-// no-zero-values allows it.
+// no-zero-values allows it: both take what is proved from the
+// proven-failures library (github.com/ianflanagan1/go-facts-proven-failures).
 package novalueconstructionoutsideparsefunction
 
 import (
@@ -50,18 +51,21 @@ import (
 	"golang.org/x/tools/go/analysis/passes/inspect"
 	"golang.org/x/tools/go/ast/inspector"
 
+	"github.com/ianflanagan1/go-facts-proven-failures/provenfailures"
 	"github.com/ianflanagan1/go-facts-struct-roles/structroles"
 )
 
 // NewAnalyzer returns the analyzer. structrolesAnalyzer is the analyzer structroles.NewAnalyzer returns.
 // A program that runs this analyzer beside others built on struct-roles
 // passes each of them the same one, since only one analyzer in a program
-// may register struct-roles' fact type.
-func NewAnalyzer(structrolesAnalyzer *analysis.Analyzer) *analysis.Analyzer {
+// may register struct-roles' fact type. provenfailuresAnalyzer is the
+// analyzer provenfailures.NewAnalyzer returns, which such a program shares
+// too, so that it works out its proofs once.
+func NewAnalyzer(structrolesAnalyzer *analysis.Analyzer, provenfailuresAnalyzer *analysis.Analyzer) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name:             "novalueconstructionoutsideparsefunction",
 		Doc:              `reports code that makes a value of a value type outside its parse function`,
-		Requires:         []*analysis.Analyzer{inspect.Analyzer, structrolesAnalyzer},
+		Requires:         []*analysis.Analyzer{inspect.Analyzer, structrolesAnalyzer, provenfailuresAnalyzer},
 		URL:              "",
 		Flags:            *flag.NewFlagSet("novalueconstructionoutsideparsefunction", flag.ContinueOnError),
 		RunDespiteErrors: false,
@@ -76,7 +80,11 @@ func NewAnalyzer(structrolesAnalyzer *analysis.Analyzer) *analysis.Analyzer {
 			if !ok {
 				return nil, errors.New("novalueconstructionoutsideparsefunction: no structroles result")
 			}
-			c := checker{Pass: pass, Roles: res, Helpers: map[*ast.CompositeLit]bool{}, Failures: newFailures(pass, in)}
+			failures, ok := pass.ResultOf[provenfailuresAnalyzer].(provenfailures.Result)
+			if !ok {
+				return nil, errors.New("novalueconstructionoutsideparsefunction: no provenfailures result")
+			}
+			c := checker{Pass: pass, Roles: res, Helpers: map[*ast.CompositeLit]bool{}, Failures: failures}
 			for cur := range in.Root().Preorder() {
 				c.visit(cur)
 			}

@@ -21,6 +21,10 @@ func anything[T any](t T) T { return t }
 
 func equal[T comparable](a, b T) bool { return a == b }
 
+type box[T ~int] struct{ V T }
+
+type alias[T ~int] = box[T]
+
 type texter interface{ Text() string }
 
 func text[T texter](t T) string { return t.Text() }
@@ -37,6 +41,9 @@ func Use(p model.Port, ports []model.Port, byName map[string]model.Port) {
 	_ = ordered(p, p)          // want `type argument model.Port is a value type, and the constraint of ordered's type parameter T`
 	slices.Sort(ports)         // want `type argument model.Port is a value type`
 	_ = byName
+	var b box[model.Port]   // want `type argument model.Port is a value type, and the constraint of box's type parameter T`
+	var a alias[model.Port] // want `type argument model.Port is a value type, and the constraint of alias's type parameter T`
+	_, _ = b, a
 }
 
 // Collections instantiates generic code whose type term covers only a
