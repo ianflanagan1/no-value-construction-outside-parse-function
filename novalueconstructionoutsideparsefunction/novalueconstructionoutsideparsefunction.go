@@ -84,7 +84,7 @@ func NewAnalyzer(structrolesAnalyzer *analysis.Analyzer, provenfailuresAnalyzer 
 			if !ok {
 				return nil, errors.New("novalueconstructionoutsideparsefunction: no provenfailures result")
 			}
-			c := checker{Pass: pass, Roles: res, Helpers: map[*ast.CompositeLit]bool{}, Failures: failures}
+			c := checker{Pass: pass, Roles: res, Helpers: map[*ast.CompositeLit]struct{}{}, Failures: failures}
 			for cur := range in.Root().Preorder() {
 				c.visit(cur)
 			}

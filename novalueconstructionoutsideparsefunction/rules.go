@@ -39,7 +39,7 @@ func (c checker) checkHelper(decl *ast.FuncDecl) {
 	if !ok {
 		return
 	}
-	c.Helpers[lit] = true
+	c.Helpers[lit] = struct{}{}
 	name := typeName(tn.Type())
 	c.Pass.Reportf(decl.Name.Pos(),
 		"%s can't fail and only fills a literal of value type %s: delete it, and write the literal in a parse function of %s from the values it parsed",
@@ -51,14 +51,18 @@ func (c checker) checkHelper(decl *ast.FuncDecl) {
 func (c checker) checkLiteral(cur inspector.Cursor, lit *ast.CompositeLit) {
 	t := literalType(c.Pass, lit)
 	tn, ok := c.valueType(t)
-	if !ok || c.Helpers[lit] || c.inParseOf(cur, tn) {
+	if !ok || c.isHelperLiteral(lit) || c.inParseOf(cur, tn) {
 		return
 	}
-	if len(lit.Elts) == 0 && c.Failures.ReturnedBesideFailure(cur) {
-		return
+	hint := ""
+	if len(lit.Elts) == 0 {
+		if c.Failures.ReturnedBesideFailure(cur) {
+			return
+		}
+		hint = c.zeroHint(cur)
 	}
 	c.Pass.Reportf(lit.Pos(), "literal of value type %s outside its parse function: %s%s",
-		typeName(t), c.fix(tn), c.zeroHint(cur, len(lit.Elts) == 0))
+		typeName(t), c.fix(tn), hint)
 }
 
 // checkConversion reports a conversion to a value type outside its parse
@@ -74,12 +78,18 @@ func (c checker) checkConversion(cur inspector.Cursor, call *ast.CallExpr) {
 		return
 	}
 	v := c.Pass.TypesInfo.Types[call].Value
-	zero := v != nil && isZero(v)
-	if v != nil && (c.inOwnConstDecl(cur, tn) || (zero && c.Failures.ReturnedBesideFailure(cur))) {
+	if v != nil && c.inOwnConstDecl(cur, tn) {
 		return
 	}
+	hint := ""
+	if v != nil && isZero(v) {
+		if c.Failures.ReturnedBesideFailure(cur) {
+			return
+		}
+		hint = c.zeroHint(cur)
+	}
 	c.Pass.Reportf(call.Pos(), "conversion to value type %s outside its parse function: %s%s",
-		typeName(tv.Type), c.fix(tn), c.zeroHint(cur, zero))
+		typeName(tv.Type), c.fix(tn), hint)
 }
 
 // checkConstant reports the untyped constant expression e at cur when it
@@ -100,14 +110,17 @@ func (c checker) checkConstant(cur inspector.Cursor, e ast.Expr) {
 	if !ok || c.coveredByParent(cur) || c.inParseOf(cur, tn) || c.inOwnConstDecl(cur, tn) || isCompared(cur) {
 		return
 	}
-	zero := isZero(tv.Value)
-	if zero && c.Failures.ReturnedBesideFailure(cur) {
-		return
+	hint := ""
+	if isZero(tv.Value) {
+		if c.Failures.ReturnedBesideFailure(cur) {
+			return
+		}
+		hint = c.zeroHint(cur)
 	}
 	name := typeName(tv.Type)
 	c.Pass.Reportf(e.Pos(),
 		"constant converted to value type %s outside its parse function: use a constant of %s declared in its package, or %s%s",
-		name, name, c.fix(tn), c.zeroHint(cur, zero))
+		name, name, c.fix(tn), hint)
 }
 
 // coveredByParent reports whether what is around the expression at cur
@@ -278,13 +291,10 @@ func (c checker) checkReflectArgs(cur inspector.Cursor, call *ast.CallExpr) {
 	}
 }
 
-// zeroHint returns, for a zero value at cur that is a result operand
-// beside an error not proved non-nil, the way to make it pass, and "" for
-// any other value.
-func (c checker) zeroHint(cur inspector.Cursor, zero bool) string {
-	if !zero {
-		return ""
-	}
+// zeroHint returns, for the zero value at cur when it is a result operand
+// beside an error not proved non-nil, the way to make it pass, and ""
+// otherwise.
+func (c checker) zeroHint(cur inspector.Cursor) string {
 	operand, ok := c.Failures.UnprovedError(cur)
 	if !ok {
 		return ""

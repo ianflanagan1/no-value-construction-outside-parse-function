@@ -16,11 +16,18 @@ import (
 type checker struct {
 	Pass  *analysis.Pass
 	Roles structroles.Result
-	// Helpers holds true for each literal that a function which can't fail
-	// only fills and returns. The function is reported in its place.
-	Helpers map[*ast.CompositeLit]bool
+	// Helpers holds each literal that a function which can't fail only
+	// fills and returns. The function is reported in its place.
+	Helpers map[*ast.CompositeLit]struct{}
 	// Failures tells whether a return's last operand says the call failed.
 	Failures provenfailures.Result
+}
+
+// isHelperLiteral reports whether lit is a literal that a function which
+// can't fail only fills and returns.
+func (c checker) isHelperLiteral(lit *ast.CompositeLit) bool {
+	_, ok := c.Helpers[lit]
+	return ok
 }
 
 // valueType returns the declared name of t, the origin of a generic type,
