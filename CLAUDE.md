@@ -25,14 +25,12 @@ Run each as `devbox run -- task <name>`:
 
 ## Tools and layout
 
-The tasks and linter settings come from go-preset-ianf-strict-2
-(`~/projects/go/presets/ianf-strict-2`): each task in `Taskfile.yml` runs the
-preset's task of the same name from its `Taskfile.project.yml`, and golangci-lint
-reads the preset's `.config/.golangci.yml`. Change a check there, not here.
-
-`devbox.json` pins its own tools rather than including the preset's
-`plugin.json`. Its `GOTOOLCHAIN` must match the one in `plugin.json`, which
-`lint` checks: when the preset moves to a new Go release, change it here too.
+The tools, tasks and linter settings come from go-preset-ianf-strict-2
+(`~/projects/go/presets/ianf-strict-2`): `devbox.json` includes its
+`plugin.json`, each task in `Taskfile.yml` runs the preset's task of the same
+name from its `Taskfile.project.yml`, and golangci-lint reads the preset's
+`.config/.golangci.yml`. Change a check, or the Go toolchain pin, there, not
+here.
 
 The analyzer builds on the struct-roles library
 (`github.com/ianflanagan1/go-facts-struct-roles`, in
